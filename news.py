@@ -51,6 +51,8 @@ MAIN_NAME = "내종목뉴스.html"
 MAIN_PAGE = ROOT / MAIN_NAME
 ARCHIVE_NAME = "뉴스기록"
 ARCHIVE_DIR = ROOT / ARCHIVE_NAME
+ICON_DIR = APP_DIR / "icons"
+ICON_FILES = ("apple-touch-icon.png", "icon-192.png", "icon-512.png")
 
 FEATURED = 4          # 위에서부터 크게 보여줄 종목 수
 KO_MAX_BIG = 6        # 큰 칸에 보여줄 한국어 기사 수
@@ -425,7 +427,35 @@ footer{background:var(--tile);margin-top:12px;color:rgba(0,0,0,.56);font-size:12
 """
 
 
-def render(results, now, archive_dates, in_archive, main_name=MAIN_NAME, archive_name=ARCHIVE_NAME):
+def head_icons(prefix):
+    """휴대폰 홈 화면 아이콘과 이름 (인터넷 홈페이지용)"""
+    return (
+        f'<link rel="apple-touch-icon" href="{prefix}icons/apple-touch-icon.png">\n'
+        f'<link rel="icon" type="image/png" sizes="192x192" href="{prefix}icons/icon-192.png">\n'
+        f'<link rel="manifest" href="{prefix}manifest.webmanifest">\n'
+        '<meta name="apple-mobile-web-app-title" content="내 종목 뉴스">\n'
+        '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+        '<meta name="mobile-web-app-capable" content="yes">\n'
+        '<meta name="theme-color" content="#ffffff">\n'
+    )
+
+
+MANIFEST = {
+    "name": "내 종목 뉴스",
+    "short_name": "내 종목 뉴스",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#ffffff",
+    "icons": [
+        {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    ],
+}
+
+
+def render(results, now, archive_dates, in_archive, main_name=MAIN_NAME, archive_name=ARCHIVE_NAME, head_extra=""):
     main_href = f"../{main_name}" if in_archive else main_name
     arch_prefix = "" if in_archive else f"{archive_name}/"
     total = sum(len(s["ko"][: KO_MAX_BIG if i < FEATURED else KO_MAX_SMALL]) + len(s["en"][:EN_MAX])
@@ -452,7 +482,7 @@ def render(results, now, archive_dates, in_archive, main_name=MAIN_NAME, archive
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{title_prefix}내 종목 뉴스</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+{head_extra}<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>{CSS}</style>
 </head>
 <body>
@@ -492,7 +522,7 @@ LOCK_PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>내 종목 뉴스</title>
-<style>
+__HEAD__<style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"SF Pro KR","SF Pro Text",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Malgun Gothic",sans-serif;
   color:#1d1d1f;background:#f5f5f7;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
@@ -584,12 +614,12 @@ def derive_key(password):
     return hashlib.pbkdf2_hmac("sha256", password.strip().encode("utf-8"), SALT, ITERATIONS, 32)
 
 
-def encrypt_page(page_html, key):
+def encrypt_page(page_html, key, head_extra=""):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     iv = os.urandom(12)
     data = AESGCM(key).encrypt(iv, page_html.encode("utf-8"), None)
     payload = json.dumps({"salt": b64(SALT), "iter": ITERATIONS, "iv": b64(iv), "data": b64(data)})
-    return LOCK_PAGE.replace("__PAYLOAD__", payload)
+    return LOCK_PAGE.replace("__HEAD__", head_extra).replace("__PAYLOAD__", payload)
 
 
 def decrypt_page(locked_html, key):
@@ -728,11 +758,19 @@ def main():
         arch = site_dir / "archive"
         dates = archive_dates(arch, today)
         opts = {"main_name": "index.html", "archive_name": "archive"}
-        write_text(arch / f"{today}.html", encrypt_page(render(results, now, dates, True, **opts), key))
-        write_text(site_dir / "index.html", encrypt_page(render(results, now, dates, False, **opts), key))
+        root_head, arch_head = head_icons(""), head_icons("../")
+        write_text(arch / f"{today}.html",
+                   encrypt_page(render(results, now, dates, True, head_extra=arch_head, **opts), key, arch_head))
+        write_text(site_dir / "index.html",
+                   encrypt_page(render(results, now, dates, False, head_extra=root_head, **opts), key, root_head))
         write_text(arch / "dates.json", json.dumps(dates))
         write_text(site_dir / "robots.txt", "User-agent: *\nDisallow: /\n")
         write_text(site_dir / ".nojekyll", "")
+        write_text(site_dir / "manifest.webmanifest", json.dumps(MANIFEST, ensure_ascii=False, indent=1))
+        (site_dir / "icons").mkdir(exist_ok=True)
+        for name in ICON_FILES:
+            if (ICON_DIR / name).exists():
+                shutil.copyfile(ICON_DIR / name, site_dir / "icons" / name)
     else:
         write_text(DATA_DIR / f"{today}.json",
                    json.dumps({"generated": now.isoformat(), "stocks": results}, ensure_ascii=False, indent=1))
