@@ -1,0 +1,8 @@
+.env
+.stocks_synced
+종목목록.txt
+data/
+site/
+실행기록.txt
+*.bat
+__pycache__/

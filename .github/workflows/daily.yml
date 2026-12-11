@@ -1,0 +1,60 @@
+name: 내 종목 뉴스 만들기
+
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 매일 한국 시간 오전 7시 (세계 표준시 22시)
+  workflow_dispatch:        # 직접 실행 버튼
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: daily-news
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 프로그램 받기
+        uses: actions/checkout@v5
+
+      - name: 지난 페이지 받기
+        uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: 파이썬 준비
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 잠금 도구 설치
+        run: pip install --quiet --disable-pip-version-check cryptography
+
+      - name: 뉴스 모아서 잠근 페이지 만들기
+        env:
+          STOCKS_LIST: ${{ secrets.STOCKS_LIST }}
+          PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+        run: python news.py --site site
+
+      - name: 홈페이지에 올리기
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "바뀐 내용 없음"
+          else
+            git commit -q -m "[기능추가] $(TZ=Asia/Seoul date +%F) 뉴스 업데이트"
+            git push -q origin HEAD:gh-pages
+          fi
+
+      - name: 자동 실행이 꺼지지 않게 유지
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily.yml/enable"
