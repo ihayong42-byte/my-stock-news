@@ -10,7 +10,9 @@
    - 원본 데이터:   주식/뉴스자동화/data/YYYY-MM-DD.json
    - 노트북이 꺼져 있던 날의 페이지는 인터넷 홈페이지에서 받아와 채웁니다.
 
-2) GitHub 서버 (매일 07:00, 노트북이 꺼져 있어도 실행)
+2) GitHub 서버 (매일 06:41 무렵, 노트북이 꺼져 있어도 실행)
+   - 저장소: https://github.com/ihayong42-byte/my-stock-news
+   - 홈페이지: https://ihayong42-byte.github.io/my-stock-news/
    - python news.py --site 폴더
    - 종목 목록은 비공개 설정(STOCKS_LIST)에서 읽고,
      페이지는 비밀번호(PAGE_PASSWORD)로 잠가서 올립니다. 비밀번호가 없으면 올리지 않습니다.
